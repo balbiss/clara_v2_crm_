@@ -202,6 +202,7 @@ export async function formatConversations(convs: Conversation[], accountId: numb
           attachmentUrl: att ? blobUrl(att) : null,
           attachmentType: att ? att.contentType : null,
           transcription: m.transcription,
+          replyTo: m.replyTo ?? null,
         };
       }),
       assignee: assignee?.firstName ?? null,

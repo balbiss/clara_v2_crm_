@@ -225,6 +225,13 @@
       "when": 1793160000000,
       "tag": "0031_tarefas_prazo_hoje",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1793170000000,
+      "tag": "0032_mensagem_citada",
+      "breakpoints": true
     }
   ]
 }

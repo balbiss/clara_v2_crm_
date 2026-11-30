@@ -114,3 +114,11 @@ No **•••** ao lado do nome da cliente:
 - **Em Conversas** (geral): a gerência e a diretoria veem a cliente em **todos os números**, cada resultado com o nome do número ao lado. A consultora vê só os números dela; se a cliente só conversou por um número em que você não está, inicie uma conversa nova pelo seu número.
 
 **Mandei pelo número errado.** A mensagem sempre sai pelo número da conversa aberta. Confira a faixa "Enviando pelo número" antes de enviar.
+
+## Quando a cliente responde "em cima" de uma mensagem
+
+Se a cliente usar o **Responder** do WhatsApp (arrastar a mensagem pro lado), a conversa no CRM mostra, dentro da bolha dela, uma caixinha com a mensagem que ela respondeu: quem mandou, o texto (ou "📷 Foto", "🎤 Áudio"…) e a miniatura da foto, quando houver.
+
+Clicando na caixinha, a conversa rola até a mensagem original e ela fica destacada por alguns segundos.
+
+Vale para as mensagens que chegarem a partir de agora (as respostas que já estavam no CRM antes dessa atualização continuam sem a caixinha).

@@ -37,6 +37,7 @@ export async function messagePayload(m: Message, attachment?: Blob | null) {
     broadcast: !!m.broadcastId,
     attachmentUrl: att ? blobUrl(att) : null,
     attachmentType: att ? att.contentType : null,
+    replyTo: m.replyTo ?? null,
   };
 }
 

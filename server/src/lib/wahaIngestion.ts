@@ -21,7 +21,32 @@ export type WahaPayload = {
   id?: string; fromMe?: boolean; from?: string; to?: string; body?: string; timestamp?: number;
   hasMedia?: boolean; media?: { url?: string; mimetype?: string; filename?: string } | null;
   _data?: { type?: string; notifyName?: string } | null;
+  replyTo?: { id?: string; participant?: string; body?: string | null; hasMedia?: boolean; _data?: Record<string, unknown> | null } | null;
 };
+
+/** Mensagem citada (cliente respondeu "em cima" de outra): acha a original no CRM pelo id do WhatsApp
+ *  pra mostrar quem mandou e permitir pular até ela; sem achar, guarda só o trecho que a WAHA mandou. */
+async function citacaoDe(accountId: number, payload: WahaPayload) {
+  const r = isObj(payload.replyTo) ? payload.replyTo : null;
+  const key = String(r?.id ?? '').split('_').pop() || '';
+  if (!r || !key) return null;
+  const q = isObj(r._data) ? r._data as Record<string, any> : {}; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const tipo = ['image', 'video', 'audio', 'document', 'sticker'].find(t => q[`${t}Message`]) ?? null;
+  const legenda = q.extendedTextMessage?.text || q[`${tipo}Message`]?.caption || q.conversation || '';
+  let original: { id: number; senderType: string; text: string | null } | undefined;
+  if (key.length >= 10) {
+    const k = likeEscape(key);
+    [original] = await db.select({ id: messages.id, senderType: messages.senderType, text: messages.text }).from(messages).where(and(
+      eq(messages.accountId, accountId),
+      sql`(${messages.sourceId} LIKE ${'%\\_' + k} OR ${messages.sourceId} LIKE ${'%\\_' + k + '\\_%'})`)).limit(1);
+  }
+  const body = String(r.body || legenda || original?.text || '').slice(0, 500) || null;
+  return {
+    key, message_id: original?.id ?? null,
+    from_me: original ? original.senderType === 'User' : null,
+    body, media: tipo || (r.hasMedia ? 'image' : null),
+  };
+}
 
 // --- ganchos das próximas fases (Fluxos e Agente de IA). Até serem registrados, não fazem nada.
 type FlowHooks = {
@@ -180,6 +205,7 @@ export async function handleMessage(inbox: Inbox, payload: WahaPayload, opts: { 
     senderType: humanReplyViaPhone ? 'User' : 'Contact',
     senderId: humanReplyViaPhone ? null : contact.id,
     sourceId,
+    replyTo: await citacaoDe(conversation.accountId, payload).catch(() => null),
     status: messageStatusValue('delivered'),
     ...(historical && Number(payload.timestamp) > 0 ? { createdAt: new Date(Number(payload.timestamp) * 1000), updatedAt: new Date(Number(payload.timestamp) * 1000) } : {}),
   }, { historical, skipBroadcast: !mediaInBackground });

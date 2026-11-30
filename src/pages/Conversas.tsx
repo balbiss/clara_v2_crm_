@@ -1451,6 +1451,29 @@ export default function Conversas() {
                                 ? <b style={{ color: '#c62828' }}>Não enviada — confira a conexão do número e mande de novo</b>
                                 : <><CheckCheck size={13} /> {msg.status === 'read' ? 'Lida' : msg.status === 'delivered' ? 'Entregue' : 'Enviada'}</>)}
                             </span>
+                            {msg.replyTo && (() => {
+                              // resposta citada do WhatsApp (Bel 30/11: "não dá pra ver qual msg a cliente está respondendo")
+                              const r = msg.replyTo
+                              const orig = r.message_id ? conv.messages.find((x: Any) => x.id === r.message_id) : null
+                              const quem = r.from_me === true ? (orig?.agentName || 'Você') : r.from_me === false ? (conv.contact.name || 'Cliente') : 'Mensagem respondida'
+                              const midia = ({ image: '📷 Foto', video: '🎥 Vídeo', audio: '🎤 Áudio', document: '📄 Documento', sticker: 'Figurinha' } as Record<string, string>)[r.media] || ''
+                              const thumb = orig?.attachmentUrl && orig.attachmentType?.startsWith('image/') ? orig.attachmentUrl : null
+                              const ir = () => {
+                                if (!r.message_id) return
+                                s.highlightedMessageId = r.message_id
+                                document.getElementById(`msg-${r.message_id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                                setTimeout(() => { if (s.highlightedMessageId === r.message_id) s.highlightedMessageId = null }, 3000)
+                              }
+                              return (
+                                <div onClick={ir} title={r.message_id ? 'Ir para a mensagem respondida' : undefined} style={{ display: 'flex', gap: 8, alignItems: 'stretch', marginBottom: 6, padding: '5px 8px', borderLeft: `3px solid ${r.from_me ? '#a8546a' : '#25a35a'}`, borderRadius: 4, background: 'rgba(0,0,0,0.06)', cursor: r.message_id ? 'pointer' : 'default', whiteSpace: 'normal' }}>
+                                  <div style={{ flex: 1, minWidth: 0 }}>
+                                    <span style={{ display: 'block', fontSize: 12, fontWeight: 700, color: r.from_me ? '#a8546a' : '#1f8a4c' }}>{quem}</span>
+                                    <span style={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontSize: 13, opacity: 0.85 }}>{r.body || midia || '…'}{r.body && midia ? ` · ${midia}` : ''}</span>
+                                  </div>
+                                  {thumb && <img src={thumb} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 3, flex: 'none' }} />}
+                                </div>
+                              )
+                            })()}
                             {msg.attachmentUrl && (
                               msg.attachmentType?.startsWith('image/') ? (
                                 <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" style={{ display: 'block', marginBottom: 6 }}><img src={msg.attachmentUrl} alt="Anexo" onLoad={scrollToBottom} style={{ display: 'block', maxWidth: 260, maxHeight: 320, borderRadius: 4, objectFit: 'cover', cursor: 'zoom-in' }} /></a>

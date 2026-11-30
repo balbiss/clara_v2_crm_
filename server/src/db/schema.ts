@@ -426,6 +426,8 @@ export const messages = pgTable('messages', {
   transcription: text('transcription'),
   // 0015_disparos: mensagem enviada por um disparo em massa
   broadcastId: bigint('broadcast_id', { mode: 'number' }),
+  // 0032_mensagem_citada: { key, message_id, from_me, body, media } da mensagem que o cliente respondeu
+  replyTo: jsonb('reply_to').$type<{ key?: string; message_id?: number | null; from_me?: boolean | null; body?: string | null; media?: string | null }>(),
   updatedAt: timestamp('updated_at', { precision: 6, mode: 'date' }).notNull().defaultNow(),
 }, (t) => [
   index('index_messages_on_account_id').on(t.accountId),

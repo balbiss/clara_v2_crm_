@@ -23,6 +23,10 @@ import { numeroEmLigacao } from './ligacao.js';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export const OPT_OUT_TAG = 'NÃO RECEBER DISPAROS';
+
+/** Áudio pelo tipo ou pela extensão (o Windows manda .opus/.ogg como application/octet-stream). */
+export const ehArquivoDeAudio = (tipo: string | null | undefined, nome: string | null | undefined) =>
+  String(tipo || '').startsWith('audio/') || /\.(ogg|opus|oga|mp3|m4a|aac|wav|amr|weba)$/i.test(String(nome || ''));
 const OPT_OUT_RE = /^\s*(parar|pare|sair|stop|cancelar|descadastrar|não quero mais|nao quero mais)\s*[.!]*\s*$/i;
 
 export type Filtros = {
@@ -316,19 +320,48 @@ async function passo(b: typeof broadcasts.$inferSelect): Promise<boolean> {
   const texto = renderTexto(b.text || '', contact, resp?.firstName || criador?.firstName || '');
   const blob = await blobFor('Broadcast', b.id, 'attachment');
   const file = blob ? { data: await downloadBlob(blob), filename: blob.filename, contentType: blob.contentType || 'application/octet-stream' } : null;
-  // "digitando…" por uns segundos (proporcional ao texto) antes de mandar, como uma pessoa
-  await service.simularDigitacao(chatId, 2500 + Math.min((texto || '').length * 60, 5000) + Math.random() * 1500);
-  cache.write(`sending_from_crm_${inbox.id}_${chatId}`, true, 30); // o eco (fromMe) não vira mensagem duplicada
-  const externalId = await service.sendMessage(chatId, texto || null, file);
-  if (!externalId) { await falhou('envio_falhou'); return true; }
-
-  const msg = await createMessage({
-    accountId: b.accountId, conversationId: conv.id, text: texto, senderType: 'User', senderId: b.createdById,
-    sourceId: externalId, status: messageStatusValue('delivered'), broadcastId: b.id,
-  }, { skipBroadcast: !!blob });
-  if (blob) {
-    await db.insert(activeStorageAttachments).values({ name: 'attachment', recordType: 'Message', recordId: msg.id, blobId: blob.id });
-    await rebroadcast(msg.id);
+  // nota de voz não tem legenda no WhatsApp (a WAHA jogava o texto fora): vai o texto e depois o áudio
+  const ehAudio = !!file && ehArquivoDeAudio(file.contentType, file.filename);
+  if (ehAudio && file) file.contentType = file.contentType.startsWith('audio/') ? file.contentType : 'audio/ogg';
+  const registrar = async (externalId: string, txt: string, comAnexo: boolean) => {
+    const m = await createMessage({
+      accountId: b.accountId, conversationId: conv.id, text: txt, senderType: 'User', senderId: b.createdById,
+      sourceId: externalId, status: messageStatusValue('delivered'), broadcastId: b.id,
+    }, { skipBroadcast: comAnexo });
+    if (comAnexo && blob) {
+      await db.insert(activeStorageAttachments).values({ name: 'attachment', recordType: 'Message', recordId: m.id, blobId: blob.id });
+      await rebroadcast(m.id);
+    }
+    return m;
+  };
+  let msg: Awaited<ReturnType<typeof createMessage>>;
+  if (ehAudio) {
+    let primeira: typeof msg | null = null;
+    if (texto) {
+      await service.simularDigitacao(chatId, 2500 + Math.min(texto.length * 60, 5000) + Math.random() * 1500);
+      cache.write(`sending_from_crm_${inbox.id}_${chatId}`, true, 60);
+      const idTexto = await service.sendMessage(chatId, texto, null);
+      if (!idTexto) { await falhou('envio_falhou'); return true; }
+      primeira = await registrar(idTexto, texto, false);
+    }
+    // "gravando áudio…" (4–9 s) antes da nota de voz; o arquivo sai levemente diferente pra cada pessoa
+    await service.simularGravacao(chatId, 4000 + Math.random() * 5000);
+    cache.write(`sending_from_crm_${inbox.id}_${chatId}`, true, 60);
+    const idAudio = await service.sendMessage(chatId, null, file, { variarAudio: true });
+    if (!idAudio) {
+      // o texto já foi: conta como enviado (não manda de novo pra mesma pessoa), mas registra o erro do áudio
+      if (primeira) { await marcar('sent', { sentAt: new Date(), messageId: primeira.id, frio, error: 'audio_falhou' }); await proximoEnvio(); return true; }
+      await falhou('envio_falhou'); return true;
+    }
+    msg = await registrar(idAudio, '', true);
+    msg = primeira ?? msg;
+  } else {
+    // "digitando…" por uns segundos (proporcional ao texto) antes de mandar, como uma pessoa
+    await service.simularDigitacao(chatId, 2500 + Math.min((texto || '').length * 60, 5000) + Math.random() * 1500);
+    cache.write(`sending_from_crm_${inbox.id}_${chatId}`, true, 30); // o eco (fromMe) não vira mensagem duplicada
+    const externalId = await service.sendMessage(chatId, texto || null, file);
+    if (!externalId) { await falhou('envio_falhou'); return true; }
+    msg = await registrar(externalId, texto, !!blob);
   }
   await marcar('sent', { sentAt: new Date(), messageId: msg.id, frio });
   await entrarNoFunilDaCaixa(inbox, contact.id).catch(e => console.error('[Disparo] funil de entrada', (e as Error).message));

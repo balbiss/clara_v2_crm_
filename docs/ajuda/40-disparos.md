@@ -16,7 +16,7 @@ Fica em **Comunicações › Disparos › Novo disparo**.
 ## Passo a passo
 
 1. **Para quem:** filtre as clientes pelo **status da maleta**, pela **etapa de funil**, por **etiqueta** (tem / não tem), pela **carteira** de uma pessoa ou pela **cidade**. Embaixo aparece quantas pessoas vão receber. Também dá para colar uma **lista de números**.
-2. **Mensagem:** escreva o texto. Pode anexar foto ou vídeo, ou rodar um robô. Para a mensagem ficar pessoal (e não parecer disparo), use:
+2. **Mensagem:** escreva o texto. Pode anexar foto, vídeo, PDF ou **áudio** (ou gravar o áudio na hora no botão **Gravar áudio**), ou rodar um robô. Para a mensagem ficar pessoal (e não parecer disparo), use:
    - `{primeiro_nome}` ou `{nome}`: o nome da cliente. Ex.: "Oi {primeiro_nome}!" vira "Oi Ana!".
    - `{consultora}`: o nome da responsável pela cliente.
    - `{Oi|Olá|Oii}`: o CRM sorteia uma das opções para cada pessoa, assim as mensagens não ficam todas iguais.
@@ -46,3 +46,11 @@ A diretoria pode liberar disparos para uma consultora (no cadastro dela, **Fazer
 - só pelos **números em que está cadastrada**;
 - tem limite de **200 por dia** e no mínimo **30 segundos** entre envios;
 - vê só os disparos que ela mesma fez.
+
+## Disparo com áudio
+
+O áudio chega como **nota de voz**, igual a um áudio gravado no celular. Funciona com arquivo do computador (mp3, ogg, m4a, wav…) ou gravado na hora pelo botão **Gravar áudio**. O sistema converte para o formato do WhatsApp sozinho.
+
+Como a nota de voz não tem legenda no WhatsApp, a pessoa recebe **primeiro o texto e depois o áudio**. Antes do áudio aparece "gravando áudio…" por alguns segundos.
+
+Proteção: cada pessoa recebe o áudio com uma diferença que não dá pra ouvir, para o WhatsApp não ver o mesmo arquivo repetido em centenas de números.

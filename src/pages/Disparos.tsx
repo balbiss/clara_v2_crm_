@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, Paperclip, Pause, Play, Plus, Send, X } from 'lucide-react'
+import { ChevronLeft, Mic, Paperclip, Pause, Play, Plus, Send, Square, X } from 'lucide-react'
 import api from '../api'
 import { confirmBox, toast } from '../components/ui2'
 import { K, kBtn, kInput } from '../lib/kommo'
@@ -210,6 +210,30 @@ function NovoDisparo() {
   const [opt, setOpt] = useState<any>({ pipes: [], tags: [], agents: [], flows: [], inboxes: [] })
   const [enviando, setEnviando] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  // gravar a nota de voz do disparo aqui mesmo (o servidor converte pro formato do WhatsApp)
+  const gravador = useRef<{ mr: MediaRecorder | null; chunks: Blob[]; stream: MediaStream | null; timer: ReturnType<typeof setInterval> | null }>({ mr: null, chunks: [], stream: null, timer: null })
+  const [gravando, setGravando] = useState(0) // segundos; 0 = parado
+  const ehAudio = !!arquivo && (arquivo.type.startsWith('audio/') || /\.(ogg|opus|oga|mp3|m4a|aac|wav|amr|weba)$/i.test(arquivo.name))
+  const urlAudio = useMemo(() => (arquivo && ehAudio ? URL.createObjectURL(arquivo) : null), [arquivo, ehAudio])
+  useEffect(() => () => { if (urlAudio) URL.revokeObjectURL(urlAudio) }, [urlAudio])
+  const pararMic = () => { const g = gravador.current; g.stream?.getTracks().forEach(t => t.stop()); g.stream = null; if (g.timer) clearInterval(g.timer); g.timer = null; setGravando(0) }
+  useEffect(() => () => { const mr = gravador.current.mr; if (mr && mr.state !== 'inactive') { mr.onstop = null; mr.stop() } pararMic() }, [])
+  const gravar = async () => {
+    const g = gravador.current
+    try { g.stream = await navigator.mediaDevices.getUserMedia({ audio: true }) } catch { toast('error', 'Não foi possível acessar o microfone.'); return }
+    g.chunks = []
+    g.mr = new MediaRecorder(g.stream)
+    g.mr.ondataavailable = e => { if (e.data.size > 0) g.chunks.push(e.data) }
+    g.mr.onstop = () => {
+      const blob = new Blob(g.chunks, { type: 'audio/webm' })
+      pararMic()
+      if (blob.size) setArquivo(new File([blob], `audio-disparo-${Date.now()}.webm`, { type: 'audio/webm' }))
+    }
+    g.mr.start()
+    setGravando(1)
+    g.timer = setInterval(() => setGravando(x => x + 1), 1000)
+  }
+  const pararGravacao = () => { const mr = gravador.current.mr; if (mr && mr.state !== 'inactive') mr.stop() }
 
   useEffect(() => {
     Promise.all([api.get('/pipelines'), api.get('/tags'), api.get('/agents'), api.get('/flows_options'), api.get('/inboxes')]).then(([p, t, a, fl, i]) => {
@@ -325,10 +349,20 @@ function NovoDisparo() {
             </p>
             {texto.trim() && problemaTexto(texto) && <div style={{ marginTop: 8, padding: '8px 12px', background: '#fff8e6', border: '1px solid #f1d27a', borderRadius: 3, fontSize: 13.5 }}>{problemaTexto(texto)}</div>}
             <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <input ref={fileRef} type="file" accept="image/*,video/*,application/pdf" hidden onChange={e => setArquivo(e.target.files?.[0] || null)} />
-              <button onClick={() => fileRef.current?.click()} style={kBtn('ghost')}><Paperclip size={14} /> {arquivo ? 'Trocar arquivo' : 'Anexar foto, vídeo ou PDF'}</button>
-              {arquivo && <span style={{ fontSize: 13 }}>{arquivo.name} <button onClick={() => setArquivo(null)} title="Tirar arquivo" style={{ border: 'none', background: 'none', cursor: 'pointer', color: K.muted }}><X size={13} /></button></span>}
+              <input ref={fileRef} type="file" accept="image/*,video/*,application/pdf,audio/*,.ogg,.opus,.mp3,.m4a,.aac,.wav" hidden onChange={e => { setArquivo(e.target.files?.[0] || null); e.target.value = '' }} />
+              {gravando ? <>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5 }}><span style={{ width: 9, height: 9, borderRadius: '50%', background: '#e53935' }} />Gravando… {Math.floor((gravando - 1) / 60)}:{String((gravando - 1) % 60).padStart(2, '0')}</span>
+                <button onClick={pararGravacao} style={kBtn('blue')}><Square size={13} /> Parar</button>
+              </> : <>
+                <button onClick={() => fileRef.current?.click()} style={kBtn('ghost')}><Paperclip size={14} /> {arquivo ? 'Trocar arquivo' : 'Anexar foto, vídeo, PDF ou áudio'}</button>
+                <button onClick={gravar} style={kBtn('ghost')} title="Gravar uma nota de voz pra mandar no disparo"><Mic size={14} /> Gravar áudio</button>
+              </>}
+              {arquivo && !gravando && <span style={{ fontSize: 13 }}>{ehAudio ? '🎤 Áudio' : arquivo.name} <button onClick={() => setArquivo(null)} title="Tirar arquivo" style={{ border: 'none', background: 'none', cursor: 'pointer', color: K.muted }}><X size={13} /></button></span>}
             </div>
+            {urlAudio && <div style={{ marginTop: 8 }}>
+              <audio src={urlAudio} controls style={{ height: 36, maxWidth: 320 }} />
+              <p style={{ fontSize: 12.5, color: K.muted, margin: '4px 0 0' }}>Vai como <b>nota de voz</b> (igual áudio gravado no celular). Primeiro chega o texto, depois o áudio, com "gravando áudio…" antes. Cada pessoa recebe o áudio com uma diferença inaudível, pra o WhatsApp não ver o mesmo arquivo repetido.</p>
+            </div>}
             {prev?.exemplo && <div style={{ marginTop: 14 }}>
               <span style={{ fontSize: 13, color: K.muted }}>Como chega para {prev.exemplo.para}:</span>
               <div style={{ marginTop: 6, padding: 12, background: '#f0d0d7', borderRadius: 6, whiteSpace: 'pre-wrap', fontSize: 14, maxWidth: 420 }}>{prev.exemplo.texto}</div>

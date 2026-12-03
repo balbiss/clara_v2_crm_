@@ -124,7 +124,7 @@ export class WahaService {
   }
 
   /** Envia texto ou anexo. Retorna o id serializado da mensagem na WAHA (vira source_id). */
-  async sendMessage(recipient: string, text: string | null, attachment?: Attachment | null): Promise<string | null> {
+  async sendMessage(recipient: string, text: string | null, attachment?: Attachment | null, opts: { variarAudio?: boolean } = {}): Promise<string | null> {
     if (!this.apiUrl) return null; // WAHA não configurada (ambiente local)
     const chatId = normalizeJid(recipient);
     try {
@@ -135,7 +135,7 @@ export class WahaService {
         // converte com ffmpeg; se falhar, segue com o original (mesmo comportamento da v1).
         // (ogg também passa: o arquivo pode ter vindo de outro programa com o mesmo defeito)
         if (contentType.startsWith('audio/')) {
-          const converted = await convertToOggOpus(data);
+          const converted = await convertToOggOpus(data, !!opts.variarAudio);
           if (converted) {
             data = converted;
             contentType = 'audio/ogg; codecs=opus';
@@ -257,6 +257,17 @@ export class WahaService {
     } catch { /* sem "digitando" não impede o envio */ }
   }
 
+  /** "gravando áudio…" por uns segundos antes de mandar a nota de voz (disparo), como uma pessoa. */
+  async simularGravacao(chatId: string, ms: number): Promise<void> {
+    if (!this.apiUrl) return;
+    const id = normalizeJid(chatId);
+    try {
+      await this.request('POST', `/api/${this.session}/presence`, { chatId: id, presence: 'recording' }, 8000);
+      await new Promise(r => setTimeout(r, ms));
+      await this.request('POST', `/api/${this.session}/presence`, { chatId: id, presence: 'paused' }, 8000);
+    } catch { /* sem "gravando" não impede o envio */ }
+  }
+
   /** Link da mídia de uma mensagem já recebida (no GOWS o webhook pode vir sem media.url). */
   async midiaDaMensagem(chatId: string, messageId: string): Promise<{ url?: string; mimetype?: string; filename?: string } | null> {
     try {
@@ -351,12 +362,15 @@ async function convertToMp4(input: Buffer): Promise<Buffer | null> {
   } catch { return null; } finally { await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }
 
-function convertToOggOpus(input: Buffer): Promise<Buffer | null> {
+function convertToOggOpus(input: Buffer, variar = false): Promise<Buffer | null> {
   return new Promise(resolve => {
     try {
+      // disparo (variar): volume ±3% e um fiapo de silêncio no fim — inaudível, mas cada pessoa recebe
+      // um arquivo diferente (o mesmo arquivo pra centenas de números é padrão que o WhatsApp detecta)
+      const filtro = variar ? ['-af', `volume=${(0.97 + Math.random() * 0.06).toFixed(3)},apad=pad_dur=${(0.05 + Math.random() * 0.3).toFixed(2)}`] : [];
       // igual à nota de voz gravada no celular (mono, 16 kHz, ~24k): sem -avoid_negative_ts o ogg começava
       // em -0,0005 s e o WhatsApp do celular dizia "há algo errado com o arquivo de áudio"
-      const ff = spawn('ffmpeg', ['-y', '-i', 'pipe:0', '-vn', '-map_metadata', '-1', '-ac', '1', '-ar', '16000',
+      const ff = spawn('ffmpeg', ['-y', '-i', 'pipe:0', '-vn', '-map_metadata', '-1', ...filtro, '-ac', '1', '-ar', '16000',
         '-c:a', 'libopus', '-b:a', '24k', '-application', 'voip', '-avoid_negative_ts', 'make_zero', '-f', 'ogg', 'pipe:1']);
       const chunks: Buffer[] = [];
       ff.stdout.on('data', c => chunks.push(c));

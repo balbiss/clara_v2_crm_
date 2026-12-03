@@ -9,7 +9,7 @@ import { pode, requireAuth, requireBroadcast } from '../middleware/auth.js';
 import { attach, blobFor, blobUrl } from '../lib/storage.js';
 import { messagingService } from '../lib/waha.js';
 import { assignedInboxes, inboxBadge } from '../lib/conversations.js';
-import { LIMITE_MAXIMO, audienceWhere, cleanFiltros, disparoAtivoNoNumero, iniciarDisparo, mudarStatusDisparo, problemaNoTexto, renderTexto, situacaoDoNumero, type Filtros } from '../lib/disparos.js';
+import { LIMITE_MAXIMO, audienceWhere, ehArquivoDeAudio, cleanFiltros, disparoAtivoNoNumero, iniciarDisparo, mudarStatusDisparo, problemaNoTexto, renderTexto, situacaoDoNumero, type Filtros } from '../lib/disparos.js';
 
 // Comunicações › Disparos (lib/disparos.ts). Gerência e diretoria; consultora com "Fazer disparos" ligado
 // no usuário dispara só pra própria carteira, pelos números que atende, e só vê os disparos que criou.
@@ -167,7 +167,11 @@ disparosRouter.post('/broadcasts', upload.single('attachment'), async (req, res)
     scheduledAt, minIntervalSeconds: minS, maxIntervalSeconds: maxS, dailyLimit: int(v.daily_limit, LIMITE_MAXIMO, 1, LIMITE_MAXIMO),
     startHour: startH, endHour: endH, cooldownDays: int(v.cooldown_days, 0, 0, 365),
   }).returning();
-  if (req.file && !flowId) await attach('Broadcast', b.id, 'attachment', req.file.buffer, req.file.originalname, req.file.mimetype);
+  if (req.file && !flowId) {
+    // áudio que o navegador mandou sem tipo (.opus/.ogg no Windows) fica marcado como áudio, senão iria como documento
+    const tipo = ehArquivoDeAudio(req.file.mimetype, req.file.originalname) && !req.file.mimetype.startsWith('audio/') ? 'audio/ogg' : req.file.mimetype;
+    await attach('Broadcast', b.id, 'attachment', req.file.buffer, req.file.originalname, tipo);
+  }
   const iniciado = await iniciarDisparo(b.id);
   res.status(201).json(await toJson(iniciado ?? b));
 });

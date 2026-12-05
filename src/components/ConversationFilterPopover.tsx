@@ -49,7 +49,12 @@ export default function ConversationFilterPopover({ isOpen, initialFilters = [],
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {v.localFilters.map((f: any, i: number) => (
           <div key={f.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <select value={f.attribute} onChange={e => { s.localFilters[i].attribute = e.target.value }} style={sel}>
+            <select value={f.attribute} onChange={e => {
+              // trocar o campo zera o valor pro 1º da lista nova: antes ficava o valor antigo escondido
+              // (tela mostrava "Hoje" mas filtrava "Criada em = open" → lista vazia; Bel, 05/12)
+              s.localFilters[i].attribute = e.target.value
+              s.localFilters[i].value = valuesFor(e.target.value)[0]?.value ?? ''
+            }} style={sel}>
               {attributes.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}
             </select>
             <select value={f.operator} onChange={e => { s.localFilters[i].operator = e.target.value }} style={sel}>

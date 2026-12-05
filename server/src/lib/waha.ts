@@ -222,8 +222,34 @@ export class WahaService {
 
   /** Resolve um "@lid" (id de privacidade) pro contato real: {id, number, name, pushname}. */
   async resolveContact(contactId: string): Promise<{ id?: string; number?: string; name?: string; pushname?: string } | null> {
+    let info: { id?: string; number?: string; name?: string; pushname?: string } | null = null;
     try {
-      return await this.json(await this.request('GET', `/api/contacts?session=${this.session}&contactId=${encodeURIComponent(contactId)}`));
+      info = await this.json(await this.request('GET', `/api/contacts?session=${this.session}&contactId=${encodeURIComponent(contactId)}`));
+    } catch { info = null; }
+    // motor GOWS (2ª WAHA): /api/contacts devolve o próprio @lid, sem o telefone → pergunta na API de LIDs
+    // (caso Maria Carolina, Bel 05/12: contato salvo como "+23…" e conversa duplicada ao iniciar pelo número)
+    if (contactId.endsWith('@lid') && (!info?.id || String(info.id).endsWith('@lid'))) {
+      const pn = await this.numeroDoLid(contactId);
+      if (pn) info = { ...(info || {}), id: `${pn}@c.us`, number: pn };
+    }
+    return info;
+  }
+
+  /** "123…@lid" → telefone em dígitos (ex: 5514997440622), pela API de LIDs da WAHA. */
+  async numeroDoLid(lid: string): Promise<string | null> {
+    try {
+      const r = await this.json<{ lid?: string; pn?: string | null }>(await this.request('GET', `/api/${this.session}/lids/${encodeURIComponent(lid)}`));
+      const pn = String(r?.pn || '').split('@')[0].replace(/\D/g, '');
+      return pn.length >= 10 ? pn : null;
+    } catch { return null; }
+  }
+
+  /** Telefone → "123…@lid" (o caminho inverso), pra achar contato que ficou salvo só pelo LID. */
+  async lidDoNumero(phone: string): Promise<string | null> {
+    try {
+      const digits = String(phone).replace(/\D/g, '');
+      const r = await this.json<{ lid?: string | null }>(await this.request('GET', `/api/${this.session}/lids/pn/${digits}`));
+      return r?.lid && String(r.lid).endsWith('@lid') ? String(r.lid) : null;
     } catch { return null; }
   }
 

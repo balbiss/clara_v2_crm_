@@ -95,9 +95,21 @@ conversationsRouter.post('/conversations', async (req, res) => {
     }
     // mesmo número = termina com os mesmos 8 dígitos (sem grupo: grupo antigo tem o número de quem criou dentro do id)
     const fim = '%' + digitos.slice(-8);
-    const [existente] = await db.select().from(contacts).where(and(eq(contacts.accountId, u.accountId!),
+    let [existente] = await db.select().from(contacts).where(and(eq(contacts.accountId, u.accountId!),
       sql`coalesce(${contacts.status}, '') <> 'grupo' AND coalesce(${contacts.jid}, '') NOT LIKE '%@g.us'`,
       sql`(regexp_replace(coalesce(${contacts.phone}, ''), '\\D', '', 'g') LIKE ${fim} OR EXISTS (SELECT 1 FROM reseller_phones rp WHERE rp.contact_id = ${contacts.id} AND regexp_replace(rp.phone, '\\D', '', 'g') LIKE ${fim}))`)).limit(1);
+    if (!existente) {
+      // cliente que chegou pelo "@lid" e ficou salvo com o código (+23…) no lugar do telefone: pergunta o LID
+      // desse número à WAHA e reaproveita o cadastro, corrigindo o telefone (antes nascia um 2º contato e a
+      // resposta da cliente caía na conversa antiga — caso Maria Carolina, Bel 05/12)
+      const lid = await messagingService(inbox).lidDoNumero(digitos).catch(() => null);
+      if (lid) {
+        const lidDigits = lid.split('@')[0];
+        const [porLid] = await db.select().from(contacts).where(and(eq(contacts.accountId, u.accountId!),
+          or(eq(contacts.jid, lid), eq(contacts.phone, `+${lidDigits}`)))).limit(1);
+        if (porLid) existente = porLid.phone === `+${lidDigits}` || !porLid.phone ? await updateContact(porLid, { phone: `+${digitos}` }) : porLid;
+      }
+    }
     if (existente) {
       const [vis] = await db.select({ id: contacts.id }).from(contacts).where(and(await visibleContactsWhere(u), eq(contacts.id, existente.id))).limit(1);
       if (!vis && existente.userId && !semCarteira) return res.status(403).json({ error: 'fora_da_carteira', message: `Esse número já é de ${existente.name || 'uma revendedora'}, que está em outra carteira.` });

@@ -10,6 +10,7 @@ import { avancarRegua } from './regua.js';
 import { renovarFotosPerfil } from '../lib/avatars.js';
 import { tickDisparos } from '../lib/disparos.js';
 import { entregarTarefasSemDono } from '../lib/tarefasDono.js';
+import { curarLidsPendentes } from '../lib/wahaIngestion.js';
 
 // Substitui o config/recurring.yml do Solid Queue da v1. Cada tarefa roda num intervalo fixo,
 // sem sobrepor execuções. JOBS_DISABLED=true desliga tudo (útil em teste).
@@ -32,6 +33,8 @@ const tasks: Task[] = [
   { name: 'tarefas_sem_dono', everyMs: 5 * 60 * 1000, run: () => entregarTarefasSemDono() },
   // disparo em massa: 1 envio por número por rodada (intervalo/limite/horário em lib/disparos)
   { name: 'disparos', everyMs: 15 * 1000, run: tickDisparos },
+  // contato salvo com o código de privacidade (+23…) no lugar do telefone → traduz e junta (lib/wahaIngestion)
+  { name: 'curar_lids', everyMs: 30 * 60 * 1000, run: () => curarLidsPendentes() },
   { name: 'waha_history_sync', everyMs: 30 * 60 * 1000, run: () => syncInboxHistory() },
 ];
 
@@ -51,6 +54,7 @@ export function startJobs() {
   setTimeout(() => { void rodarSyncJueri('completo') }, 3 * 60 * 1000);
   setTimeout(() => { void renovarFotosPerfil().catch(e => console.error('[Fotos]', e.message)) }, 90 * 1000);
   setTimeout(() => { void importPendingHistories().catch(e => console.error('[WahaHistorico]', e.message)) }, 2 * 60 * 1000);
+  setTimeout(() => { void curarLidsPendentes(1000).catch(e => console.error('[LID]', e.message)) }, 2.5 * 60 * 1000);
   setTimeout(() => { void avancarRegua().catch(e => console.error('[Régua]', e.message)) }, 60 * 1000);
   console.log('Jobs: ' + tasks.map(t => t.name).join(', '));
 }

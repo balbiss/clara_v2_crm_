@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { contacts, conversations, conversationTags, messages } from '../db/schema.js';
+import { contacts, conversations, conversationTags, messages, inboxes } from '../db/schema.js';
 import { cache } from './cache.js';
 import { WahaService, type Inbox } from './waha.js';
 import { attach } from './storage.js';
@@ -310,7 +310,7 @@ async function aiEngine(inbox: Inbox, conversation: typeof conversations.$inferS
   }, 8000);
 }
 
-async function autoCuraLid(inbox: Inbox, contact: Contact, chatId: string, phoneFormatted: string, accountId: number) {
+export async function autoCuraLid(inbox: Inbox, contact: Contact, chatId: string, phoneFormatted: string, accountId: number) {
   try {
     const service = new WahaService(inbox);
     const lidDigits = chatId.split('@')[0];
@@ -328,14 +328,33 @@ async function autoCuraLid(inbox: Inbox, contact: Contact, chatId: string, phone
         c = await updateContact(c, updates);
       }
     }
-    const match = await findByAnyPhone(accountId, c.phone);
+    let match = await findByAnyPhone(accountId, c.phone);
+    // celular BR com e sem o 9 (o WhatsApp às vezes devolve o número antigo, sem o 9)
+    const d = String(c.phone || '').replace(/\D/g, '');
+    if ((!match || match.id === c.id) && d.startsWith('55')) {
+      const alt = d.length === 13 && d[4] === '9' ? d.slice(0, 4) + d.slice(5) : d.length === 12 ? d.slice(0, 4) + '9' + d.slice(4) : null;
+      if (alt) match = await findByAnyPhone(accountId, `+${alt}`);
+    }
     if (match && match.id !== c.id) {
       // já existe o cadastro de verdade (ex: do Jueri): move a conversa pra ele e apaga o duplicado
       if (match.jid !== chatId) {
         await db.update(contacts).set({ jid: null }).where(eq(contacts.id, c.id));
         await updateContact(match, { jid: chatId });
       }
-      await db.update(conversations).set({ contactId: match.id }).where(eq(conversations.contactId, c.id));
+      // mesmo número (caixa) nos dois cadastros = 2 conversas da mesma cliente: junta as mensagens na
+      // do cadastro certo e apaga a vazia (caso Maria Carolina: "Iniciar conversa" tinha criado a 2ª)
+      const doLid = await db.select().from(conversations).where(eq(conversations.contactId, c.id));
+      for (const conv of doLid) {
+        const [destino] = await db.select().from(conversations)
+          .where(and(eq(conversations.contactId, match.id), conv.inboxId == null ? sql`false` : eq(conversations.inboxId, conv.inboxId))).limit(1);
+        if (destino) {
+          await db.update(messages).set({ conversationId: destino.id }).where(eq(messages.conversationId, conv.id));
+          await db.execute(sql`UPDATE conversations SET last_activity_at = GREATEST(last_activity_at, ${conv.lastActivityAt ?? conv.createdAt}) WHERE id = ${destino.id}`);
+          await deleteConversationCascade(conv.id);
+        } else {
+          await db.update(conversations).set({ contactId: match.id }).where(eq(conversations.id, conv.id));
+        }
+      }
       await deleteContactCascade(c.id);
     }
   } catch (e) {
@@ -425,4 +444,31 @@ async function attachHistoricalMedia(service: WahaService, record: Message, payl
     const t = attached ? '📎 Anexo recebido' : (payload.hasMedia ? '📎 Arquivo não pôde ser baixado' : '📎 Arquivo não suportado ou vazio');
     await db.update(messages).set({ text: t }).where(eq(messages.id, record.id));
   }
+}
+
+/**
+ * Faxina dos contatos que ficaram salvos com o código de privacidade (@lid) no lugar do telefone
+ * (+23…, "+89…": antes de 5fac19f o motor GOWS não traduzia). Traduz pelo número da conversa
+ * mais recente e junta com o cadastro certo, se existir. Roda ao subir e a cada 30 min.
+ */
+export async function curarLidsPendentes(limite = 200) {
+  const rows = await db.execute(sql`
+    SELECT c.id AS contact_id, c.account_id, c.jid, c.phone,
+      (SELECT cv.inbox_id FROM conversations cv JOIN inboxes i ON i.id = cv.inbox_id AND i.provider = 'waha'
+        WHERE cv.contact_id = c.id ORDER BY cv.last_activity_at DESC NULLS LAST, cv.id DESC LIMIT 1) AS inbox_id
+    FROM contacts c
+    WHERE c.jid LIKE '%@lid' AND c.phone = '+' || split_part(c.jid, '@', 1)
+    LIMIT ${limite}`);
+  let curados = 0;
+  for (const r of ((rows as any).rows ?? rows) as any[]) {
+    if (!r.inbox_id) continue;
+    const [inbox] = await db.select().from(inboxes).where(eq(inboxes.id, Number(r.inbox_id))).limit(1);
+    const [contact] = await db.select().from(contacts).where(eq(contacts.id, Number(r.contact_id))).limit(1);
+    if (!inbox || !contact) continue;
+    await autoCuraLid(inbox as Inbox, contact, String(r.jid), String(r.phone), Number(r.account_id));
+    const [depois] = await db.select({ phone: contacts.phone }).from(contacts).where(eq(contacts.id, contact.id)).limit(1);
+    if (!depois || depois.phone !== r.phone) curados++;
+  }
+  if (curados) console.log(`[LID] ${curados} contato(s) com código de privacidade corrigido(s)`);
+  return curados;
 }

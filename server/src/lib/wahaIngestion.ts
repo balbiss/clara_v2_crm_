@@ -341,25 +341,40 @@ export async function autoCuraLid(inbox: Inbox, contact: Contact, chatId: string
         await db.update(contacts).set({ jid: null }).where(eq(contacts.id, c.id));
         await updateContact(match, { jid: chatId });
       }
-      // mesmo número (caixa) nos dois cadastros = 2 conversas da mesma cliente: junta as mensagens na
-      // do cadastro certo e apaga a vazia (caso Maria Carolina: "Iniciar conversa" tinha criado a 2ª)
-      const doLid = await db.select().from(conversations).where(eq(conversations.contactId, c.id));
-      for (const conv of doLid) {
-        const [destino] = await db.select().from(conversations)
-          .where(and(eq(conversations.contactId, match.id), conv.inboxId == null ? sql`false` : eq(conversations.inboxId, conv.inboxId))).limit(1);
-        if (destino) {
-          await db.update(messages).set({ conversationId: destino.id }).where(eq(messages.conversationId, conv.id));
-          await db.execute(sql`UPDATE conversations SET last_activity_at = GREATEST(last_activity_at, ${conv.lastActivityAt ?? conv.createdAt}) WHERE id = ${destino.id}`);
-          await deleteConversationCascade(conv.id);
-        } else {
-          await db.update(conversations).set({ contactId: match.id }).where(eq(conversations.id, conv.id));
-        }
-      }
-      await deleteContactCascade(c.id);
+      await juntarCadastros(c.id, match.id);
     }
   } catch (e) {
     console.error(`Failed to re-resolve/merge lid contact (Waha) for ${chatId}:`, (e as Error).message);
   }
+}
+
+/**
+ * Junta o cadastro duplicado (do @lid) no cadastro certo: mesmo número (caixa) nos dois = 2 conversas
+ * da mesma cliente → mensagens vão pra conversa do cadastro certo e a vazia é apagada (caso Maria
+ * Carolina: "Iniciar conversa" tinha criado a 2ª); conversa em outra caixa só muda de dono.
+ */
+async function juntarCadastros(duplicadoId: number, certoId: number) {
+  const doLid = await db.select().from(conversations).where(eq(conversations.contactId, duplicadoId));
+  for (const conv of doLid) {
+    const [destino] = conv.inboxId == null ? [] : await db.select().from(conversations)
+      .where(and(eq(conversations.contactId, certoId), eq(conversations.inboxId, conv.inboxId))).limit(1);
+    if (destino) {
+      await db.update(messages).set({ conversationId: destino.id }).where(eq(messages.conversationId, conv.id));
+      const ultima = conv.lastActivityAt ?? conv.createdAt;
+      if (ultima && (!destino.lastActivityAt || ultima > destino.lastActivityAt)) {
+        await db.update(conversations).set({ lastActivityAt: ultima }).where(eq(conversations.id, destino.id));
+      }
+      await deleteConversationCascade(conv.id);
+    } else {
+      await db.update(conversations).set({ contactId: certoId }).where(eq(conversations.id, conv.id));
+    }
+  }
+  // o que a equipe fez no duplicado (anotação, tarefa, card de funil) passa pro cadastro certo antes de apagar
+  await db.execute(sql`UPDATE notes SET contact_id = ${certoId} WHERE contact_id = ${duplicadoId}`);
+  await db.execute(sql`UPDATE tarefas SET contact_id = ${certoId} WHERE contact_id = ${duplicadoId}`);
+  await db.execute(sql`UPDATE pipeline_cards p SET contact_id = ${certoId} WHERE p.contact_id = ${duplicadoId}
+    AND NOT EXISTS (SELECT 1 FROM pipeline_cards x WHERE x.contact_id = ${certoId} AND x.pipeline_id = p.pipeline_id)`);
+  await deleteContactCascade(duplicadoId);
 }
 
 /** contact.destroy com os dependent: :destroy da v1 (conversas já movidas antes). */
@@ -468,6 +483,17 @@ export async function curarLidsPendentes(limite = 200) {
     await autoCuraLid(inbox as Inbox, contact, String(r.jid), String(r.phone), Number(r.account_id));
     const [depois] = await db.select({ phone: contacts.phone }).from(contacts).where(eq(contacts.id, contact.id)).limit(1);
     if (!depois || depois.phone !== r.phone) curados++;
+  }
+  // pela metade: o cadastro certo já ficou com o @lid, mas o duplicado (mesmo telefone, sem jid,
+  // sem Jueri) não foi apagado → termina de juntar
+  const pendentes = await db.execute(sql`
+    SELECT d.id AS dup_id, m.id AS certo_id FROM contacts m
+    JOIN contacts d ON d.account_id = m.account_id AND d.id <> m.id AND d.phone = m.phone
+    WHERE m.jid LIKE '%@lid' AND d.jid IS NULL AND d.id_jueri IS NULL AND coalesce(d.status, '') <> 'grupo'
+    LIMIT ${limite}`);
+  for (const r of ((pendentes as any).rows ?? pendentes) as any[]) {
+    try { await juntarCadastros(Number(r.dup_id), Number(r.certo_id)); curados++; }
+    catch (e) { console.error('[LID] juntar', r.dup_id, '→', r.certo_id, (e as Error).message); }
   }
   if (curados) console.log(`[LID] ${curados} contato(s) com código de privacidade corrigido(s)`);
   return curados;

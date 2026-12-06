@@ -371,7 +371,9 @@ async function juntarCadastros(duplicadoId: number, certoId: number) {
   }
   // o que a equipe fez no duplicado (anotação, tarefa, card de funil) passa pro cadastro certo antes de apagar
   await db.execute(sql`UPDATE notes SET contact_id = ${certoId} WHERE contact_id = ${duplicadoId}`);
-  await db.execute(sql`UPDATE tarefas SET contact_id = ${certoId} WHERE contact_id = ${duplicadoId}`);
+  // tarefa pendente do mesmo tipo que o cadastro certo já tem = repetida (só 1 pendente por tipo): fica a do certo
+  await db.execute(sql`UPDATE tarefas t SET contact_id = ${certoId} WHERE t.contact_id = ${duplicadoId}
+    AND NOT (t.status = 'pendente' AND EXISTS (SELECT 1 FROM tarefas x WHERE x.contact_id = ${certoId} AND x.status = 'pendente' AND x.tipo = t.tipo))`);
   await db.execute(sql`UPDATE pipeline_cards p SET contact_id = ${certoId} WHERE p.contact_id = ${duplicadoId}
     AND NOT EXISTS (SELECT 1 FROM pipeline_cards x WHERE x.contact_id = ${certoId} AND x.pipeline_id = p.pipeline_id)`);
   await deleteContactCascade(duplicadoId);

@@ -38,6 +38,7 @@ import TransferModal from '../components/TransferModal'
 import ForwardMessageModal from '../components/ForwardMessageModal'
 import { serif, inputStyle, labelStyle, btn, Card, Field, PILL, Tag, Dropdown, MenuItem } from '../components/ui'
 import { ChatAvatar } from '../components/ChatAvatar'
+import ImagemAnexo from '../components/ImagemAnexo'
 import { confirmBox } from '../components/ui2'
 import { can } from '../lib/acesso'
 import { inboxesStore } from '../store/inboxes'
@@ -1476,7 +1477,7 @@ export default function Conversas() {
                             })()}
                             {msg.attachmentUrl && (
                               msg.attachmentType?.startsWith('image/') ? (
-                                <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" style={{ display: 'block', marginBottom: 6 }}><img src={msg.attachmentUrl} alt="Anexo" onLoad={scrollToBottom} style={{ display: 'block', maxWidth: 260, maxHeight: 320, borderRadius: 4, objectFit: 'cover', cursor: 'zoom-in' }} /></a>
+                                <ImagemAnexo url={msg.attachmentUrl} onLoad={scrollToBottom} />
                               ) : msg.attachmentType?.startsWith('audio/') ? (
                                 <span style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                                   <audio src={msg.attachmentUrl} controls style={{ maxWidth: 240, height: 36 }} />

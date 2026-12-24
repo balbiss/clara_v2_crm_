@@ -65,6 +65,8 @@ export function kommoNavFor(role: string, pipelines: { slug: string; name: strin
       }))
       const at = children.findIndex(c => c.path === '/conversas') + 1
       if (caixas.length) children = [...children.slice(0, at), ...caixas, ...children.slice(at)]
+      // atalho pros grupos do WhatsApp (dona, 24/12) — mesma lista de ••• › Grupos
+      if (at > 0) { const fim = at + caixas.length; children = [...children.slice(0, fim), { path: '/conversas/grupos', label: 'Grupos', rule: 'all' as NavRule }, ...children.slice(fim)] }
     }
     return children.length ? { ...g, children } : null
   }).filter((g): g is KNavGroup => !!g)

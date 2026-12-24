@@ -229,6 +229,13 @@ export default function Conversas() {
   const sending = useRef(false)
 
   const listTitle = SIDEBAR_FILTER_LABELS[params.filter || ''] || 'Todas as conversas'
+  // menu lateral: número (/conversas/inbox/:id), Grupos (/conversas/grupos, dona 24/12) ou filtro
+  const aplicarRota = () => {
+    if (params.inboxId) conversationsStore.setSidebarInboxId(params.inboxId)
+    else conversationsStore.setSidebarFilter(params.filter === 'grupos' ? 'all' : (params.filter || 'all'))
+    if (params.filter === 'grupos') { conversationsStore.setFilter('all'); conversationsStore.setView('grupos') }
+    else if (conversationsStore.view === 'grupos') conversationsStore.setView('principal')
+  }
   const isSearchActive = v.searchQuery.trim().length >= 2
   /** Conversa ativa no proxy (pra mutar), o `conv` acima é só leitura. */
   const activeProxy = () => conversationsStore.activeConversation as Any
@@ -545,8 +552,7 @@ export default function Conversas() {
       api.get('/contact_field_groups').then(({ data }) => { s.contactFieldGroups = data }).catch(e => console.error('Erro ao buscar grupos de campos:', e))
       api.get('/message_templates').then(({ data }) => { s.messageTemplates = data }).catch(e => console.error('Erro ao buscar modelos de mensagem:', e))
       api.get('/salesbots/options').then(({ data }) => setSlashBots(data)).catch(() => setSlashBots([]))
-      if (params.inboxId) conversationsStore.setSidebarInboxId(params.inboxId)
-      else conversationsStore.setSidebarFilter(params.filter || 'all')
+      aplicarRota()
       // conversa fora das 100 carregadas (ex.: atalho do Chat da Equipe) é buscada antes de abrir
       if (query.get('abrir')) await openSearchResult(Number(query.get('abrir')))
       conversationsStore.setupWebSocket()
@@ -570,8 +576,7 @@ export default function Conversas() {
   const firstRoute = useRef(true)
   useEffect(() => {
     if (firstRoute.current) { firstRoute.current = false; return }
-    if (params.inboxId) conversationsStore.setSidebarInboxId(params.inboxId)
-    else conversationsStore.setSidebarFilter(params.filter || 'all')
+    aplicarRota()
   }, [params.filter, params.inboxId])
 
   // agendadas + status da IA acompanham a conversa aberta
@@ -1087,13 +1092,13 @@ export default function Conversas() {
                 <div style={{ ...menuK, top: '100%', right: 10 }} onClick={stop}>
                   <div style={{ padding: '4px 16px', fontSize: 11.5, fontWeight: 700, color: K.muted, textTransform: 'uppercase' }}>Mostrar</div>
                   {tabs.map(t => (
-                    <button key={t.id} onClick={() => { conversationsStore.setView('principal'); conversationsStore.setFilter(t.id); setListMenu(false) }} style={{ ...menuItemK, background: store.view === 'principal' && (store.currentFilter === t.id || (t.id === 'all' && !tabs.some(x => x.id === store.currentFilter))) ? '#fcf0f3' : 'none' }}>
+                    <button key={t.id} onClick={() => { if (params.filter === 'grupos') navigate('/conversas'); conversationsStore.setView('principal'); conversationsStore.setFilter(t.id); setListMenu(false) }} style={{ ...menuItemK, background: store.view === 'principal' && (store.currentFilter === t.id || (t.id === 'all' && !tabs.some(x => x.id === store.currentFilter))) ? '#fcf0f3' : 'none' }}>
                       <span style={{ flex: 1 }}>{t.id === 'all' ? 'Conversas abertas' : t.label}</span><span style={{ color: K.muted }}>{store.view === 'principal' ? t.n : ''}</span>
                     </button>
                   ))}
                   <div style={{ borderTop: `1px solid ${K.line}`, margin: '6px 0' }} />
-                  <button onClick={() => { conversationsStore.setFilter('all'); conversationsStore.setView('grupos'); setListMenu(false) }} style={{ ...menuItemK, background: store.view === 'grupos' ? '#fcf0f3' : 'none' }}><Users size={14} /> Grupos</button>
-                  <button onClick={() => { conversationsStore.setFilter('all'); conversationsStore.setView('arquivadas'); setListMenu(false) }} style={{ ...menuItemK, background: store.view === 'arquivadas' ? '#fcf0f3' : 'none' }}><Archive size={14} /> Arquivadas</button>
+                  <button onClick={() => { setListMenu(false); if (params.filter !== 'grupos') navigate('/conversas/grupos') }} style={{ ...menuItemK, background: store.view === 'grupos' ? '#fcf0f3' : 'none' }}><Users size={14} /> Grupos</button>
+                  <button onClick={() => { if (params.filter === 'grupos') navigate('/conversas'); conversationsStore.setFilter('all'); conversationsStore.setView('arquivadas'); setListMenu(false) }} style={{ ...menuItemK, background: store.view === 'arquivadas' ? '#fcf0f3' : 'none' }}><Archive size={14} /> Arquivadas</button>
                   <div style={{ borderTop: `1px solid ${K.line}`, margin: '6px 0' }} />
                   <button onClick={() => { setListMenu(false); s.isFilterPopoverOpen = true }} style={menuItemK}><Filter size={14} /> Filtro avançado</button>
                   <button onClick={() => { setListMenu(false); s.isSortPopoverOpen = true }} style={menuItemK}><ArrowDownUp size={14} /> Ordenar</button>

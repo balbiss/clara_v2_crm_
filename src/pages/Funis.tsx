@@ -136,6 +136,13 @@ export default function Funis() {
   // clicar no card abre a CONVERSA da pessoa, não a ficha (Bel, 06/11)
   const abrirConversa = useAbrirConversaDoContato()
   const [pipes, setPipes] = useState<any[]>([])
+  const [novoFunil, setNovoFunil] = useState<string | null>(null) // nome do funil novo sendo digitado no menu (null = fechado)
+  const criarFunil = async () => {
+    const name = (novoFunil || '').trim()
+    if (!name) return
+    try { const { data } = await api.post('/pipelines', { pipeline: { name } }); setNovoFunil(null); setMenu(false); await loadPipes(); toast('success', 'Funil criado. Agora monte as etapas.'); navigate(`/pipelines/${data.slug}/automatize`) }
+    catch (e: any) { toast('error', e.response?.data?.message || 'Não foi possível criar o funil.') }
+  }
   const [cards, setCards] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
@@ -216,7 +223,7 @@ export default function Funis() {
   }
 
   if (loading) return <p style={{ fontFamily: K.font, color: K.muted, padding: 20 }}>Carregando funis…</p>
-  if (!pipe) return <p style={{ fontFamily: K.font, padding: 20 }}>Nenhum funil ainda. {isOwner() && 'Crie o primeiro em Automatize.'}</p>
+  if (!pipe) return <p style={{ fontFamily: K.font, padding: 20 }}>Nenhum funil ainda. {isOwner() && 'Peça pra quem configura os funis criar o primeiro.'}</p>
 
   return (
     <div className="k-fullbleed" style={{ fontFamily: K.font, color: K.text, margin: -24, height: 'calc(100vh - var(--top-h, 0px))', overflow: 'hidden', background: K.boardBg, display: 'flex', flexDirection: 'column' }}>
@@ -231,6 +238,12 @@ export default function Funis() {
               {funis.map(p => (
                 <button key={p.id} onClick={() => { setMenu(false); navigate(`/pipelines/${p.slug}`) }} style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', background: p.id === pipe.id ? '#f0f4fa' : 'none', padding: '8px 16px', fontFamily: K.font, fontSize: 14, color: K.text, cursor: 'pointer' }}>{p.name}</button>
               ))}
+              {isOwner() && (novoFunil === null
+                ? <button onClick={() => setNovoFunil('')} style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', background: 'none', padding: '8px 16px', fontFamily: K.font, fontSize: 14, color: K.blue, cursor: 'pointer' }}>+ Novo funil</button>
+                : <div style={{ display: 'flex', gap: 6, padding: '6px 12px' }}>
+                    <input autoFocus value={novoFunil} onChange={e => setNovoFunil(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') criarFunil(); if (e.key === 'Escape') setNovoFunil(null) }} placeholder="Nome do funil" style={{ ...kInput, flex: 1, minWidth: 0 }} />
+                    <button onClick={criarFunil} disabled={!novoFunil.trim()} style={kBtn('blue')}>Criar</button>
+                  </div>)}
               <div style={{ borderTop: `1px solid ${K.line}`, margin: '6px 0' }} />
               <button onClick={() => navigate('/funil')} style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', background: 'none', padding: '8px 16px', fontFamily: K.font, fontSize: 14, color: K.text, cursor: 'pointer' }}>Consignado (régua)</button>
             </div>

@@ -22,6 +22,10 @@ Funis da Clara: **Consignado** (a régua da maleta), **Varejo**, **Onboarding**,
 
 Quando a cliente entra numa etapa, as **automações daquela etapa** rodam sozinhas: criar tarefa, mandar mensagem, colocar etiqueta etc. (veja **Automações**).
 
+## Criar um funil novo
+
+Quem configura os funis (gerência/diretoria) clica no **nome do funil** no topo da tela de Funis, depois em **+ Novo funil**, digita o nome e clica em **Criar**. O funil nasce com as etapas *Novo lead*, *Venda ganha* e *Venda perdida* e já abre no **Automatize**, onde você adiciona, renomeia e reordena as etapas e monta as automações.
+
 ## Colocar uma cliente no funil
 
 Clique em **Novo lead**:

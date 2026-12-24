@@ -6,7 +6,7 @@ import EmojiPicker, { EmojiStyle } from 'emoji-picker-react'
 import {
   Filter, ArrowDownUp, MoreVertical, Paperclip, Smile, CheckCheck, Send, Info, X, ExternalLink, Mail, Phone, Copy, MessageCircle,
   Edit2, GitMerge, Trash2, Minus, Plus, ChevronDown, Sparkles, Loader2, BotOff, Bot, Mic, Pencil, Forward,
-  Search, MoreHorizontal, ChevronLeft, Clock, Archive, ArchiveRestore, Users, Check,
+  Search, MoreHorizontal, ChevronLeft, Clock, Archive, ArchiveRestore, Users, Check, Building2,
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import SnoozeModal from '../components/SnoozeModal'
@@ -40,7 +40,7 @@ import { serif, inputStyle, labelStyle, btn, Card, Field, PILL, Tag, Dropdown, M
 import { ChatAvatar } from '../components/ChatAvatar'
 import ImagemAnexo from '../components/ImagemAnexo'
 import { confirmBox } from '../components/ui2'
-import { can } from '../lib/acesso'
+import { can, escopo } from '../lib/acesso'
 import { inboxesStore } from '../store/inboxes'
 import { fmtPhone } from './SettingsInboxDetail'
 import { pickWhatsappInbox } from '../composables/useInboxPicker'
@@ -1507,6 +1507,9 @@ export default function Conversas() {
                       <button onClick={() => conversationsStore.updateConversationStatus(conv.id, 'open')} style={kSmallBtn}>{conv.status === 'snoozed' ? 'Em espera — reabrir' : 'Fechada — reabrir'}</button>
                     )}
                     <button onClick={async () => { const era = !!conv.archived; try { await conversationsStore.setArchived(conv.id, !era); Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: era ? 'Conversa voltou pra lista.' : 'Conversa arquivada. Ela fica em ••• › Arquivadas.', showConfirmButton: false, timer: 3000 }) } catch (e: Any) { Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: e.response?.data?.message || 'Não foi possível arquivar.', showConfirmButton: false, timer: 3500 }) } }} style={{ ...kSmallBtn, display: 'flex', alignItems: 'center', gap: 5 }}>{conv.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />} {conv.archived ? 'Desarquivar' : 'Arquivar'}</button>
+                    {conv.whatsapp_group && escopo('conversas.ver') === 'todos' && (
+                      <button title={conv.grupo_empresa ? 'Grupo da empresa: todas as funcionárias veem e respondem, e ele fica na lista normal' : 'Marcar como grupo da empresa: todas as funcionárias passam a ver e responder, e ele sai de ••• › Grupos'} onClick={async () => { const era = !!conv.grupo_empresa; try { await conversationsStore.setGrupoEmpresa(conv.id, !era); Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: era ? 'Grupo voltou pra ••• › Grupos (só quem é do número vê).' : 'Grupo da empresa: agora todas as funcionárias veem na lista normal.', showConfirmButton: false, timer: 3500 }) } catch (e: Any) { Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: e.response?.data?.message || 'Não foi possível alterar o grupo.', showConfirmButton: false, timer: 3500 }) } }} style={{ ...kSmallBtn, display: 'flex', alignItems: 'center', gap: 5, ...(conv.grupo_empresa ? { background: '#fcf0f3', color: '#8e2a46', borderColor: '#e7b8c5' } : {}) }}><Building2 size={13} /> {conv.grupo_empresa ? 'Grupo da empresa ✓' : 'Grupo da empresa'}</button>
+                    )}
                     <button onClick={generateSummary} disabled={v.isGeneratingSummary} style={{ ...kSmallBtn, display: 'flex', alignItems: 'center', gap: 5 }}>{v.isGeneratingSummary ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <Sparkles size={13} />} Resumo</button>
                     <span style={{ flex: 1 }} />
                     <span style={{ fontSize: 14, fontWeight: 700, color: '#7dbb2d', whiteSpace: 'nowrap', marginLeft: 'auto' }}>Nº {convNo(conv)}</span>

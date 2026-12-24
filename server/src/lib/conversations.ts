@@ -44,11 +44,23 @@ export async function caixaWhere(u: User, inboxId?: number | null): Promise<SQL 
     if (escopo(u, 'conversas.ver') === 'todos' || !mine.length || mine.includes(inboxId)) return eq(conversations.inboxId, inboxId);
     return sql`false`;
   }
-  return mine.length ? inArray(conversations.inboxId, mine) : undefined;
+  // grupo da empresa aparece pra todo mundo, de qualquer número (dona, 24/12)
+  return mine.length ? or(inArray(conversations.inboxId, mine), grupoEmpresaSql) : undefined;
 }
 
-/** Conversa de grupo do WhatsApp (contato com status 'grupo' ou jid @g.us) — exige join com contacts. */
-export const isGroupSql = sql`(coalesce(${contacts.status}, '') = 'grupo' OR coalesce(${contacts.jid}, '') LIKE '%@g.us')`;
+/**
+ * Grupo da empresa (dona, 24/12): grupo de WhatsApp marcado na conversa como "da empresa" — todas as
+ * funcionárias veem e respondem, e ele fica na lista normal (não em ••• › Grupos, que é dos grupos de
+ * aquecimento de chip). Marca em contacts.custom_attributes.grupo_empresa. Exige join com contacts.
+ */
+export const grupoEmpresaSql = sql`(coalesce(${contacts.customAttributes} ->> 'grupo_empresa', '') = 'true')`;
+export const ehGrupoDaEmpresa = (c: { customAttributes?: unknown } | null | undefined) =>
+  String((c?.customAttributes as Record<string, unknown> | null | undefined)?.grupo_empresa ?? '') === 'true';
+export const ehGrupoWhatsapp = (c: { status?: string | null; jid?: string | null } | null | undefined) =>
+  !!c && (c.status === 'grupo' || String(c.jid ?? '').endsWith('@g.us'));
+
+/** Grupo "de aquecimento" (vai pra ••• › Grupos): grupo do WhatsApp que NÃO é da empresa — exige join com contacts. */
+export const isGroupSql = sql`((coalesce(${contacts.status}, '') = 'grupo' OR coalesce(${contacts.jid}, '') LIKE '%@g.us') AND NOT ${grupoEmpresaSql})`;
 
 /**
  * Caixas pelas quais o usuário pode MANDAR mensagem: null = qualquer uma (gerente/diretoria/financeiro,
@@ -63,6 +75,13 @@ export async function sendableInboxIds(u: User): Promise<Set<number> | null> {
 }
 export const canSendThrough = (allowed: Set<number> | null, inboxId: number | null) => !allowed || (inboxId != null && allowed.has(inboxId));
 
+/** Pode responder nesta conversa? Caixa liberada pra ela, ou grupo da empresa (todo mundo responde). */
+export async function podeMandarNaConversa(u: User, conv: Conversation): Promise<boolean> {
+  if (canSendThrough(await sendableInboxIds(u), conv.inboxId)) return true;
+  const [c] = await db.select({ status: contacts.status, jid: contacts.jid, customAttributes: contacts.customAttributes }).from(contacts).where(eq(contacts.id, conv.contactId)).limit(1);
+  return ehGrupoWhatsapp(c) && ehGrupoDaEmpresa(c);
+}
+
 /**
  * ConversationsController#visible_conversations_scope (condição SQL; exige join com contacts).
  * Gerente/diretoria/financeiro/permissão admin: tudo. Consultor: conversas em que é atendente,
@@ -76,7 +95,7 @@ export async function visibleConversationsWhere(u: User): Promise<SQL> {
   const assigned = await assignedInboxes(u.id);
   const unrestricted = assigned.filter(i => !i.restrictByPortfolio).map(i => i.id);
   const restricted = assigned.filter(i => i.restrictByPortfolio).map(i => i.id);
-  const conds: SQL[] = [eq(conversations.userId, u.id)];
+  const conds: SQL[] = [eq(conversations.userId, u.id), grupoEmpresaSql];
   if (liderIds.length) conds.push(inArray(sql`${contacts.customAttributes} ->> 'gerente_jueri_id'`, liderIds));
   if (unrestricted.length) conds.push(inArray(conversations.inboxId, unrestricted));
   // caixa com carteira: revendedora dela; sem responsável, só se a conversa não está atribuída a outra pessoa
@@ -210,7 +229,9 @@ export async function formatConversations(convs: Conversation[], accountId: numb
       status: convStatusName(conv.status),
       snoozed_until: conv.snoozedUntil,
       archived: !!conv.archivedAt,
-      is_group: c.status === 'grupo' || String(c.jid ?? '').endsWith('@g.us'),
+      is_group: ehGrupoWhatsapp(c) && !ehGrupoDaEmpresa(c),
+      whatsapp_group: ehGrupoWhatsapp(c),
+      grupo_empresa: ehGrupoWhatsapp(c) && ehGrupoDaEmpresa(c),
       tags: (tagsBy.get(conv.id) ?? []).map(t => ({ id: t.id, name: t.name, color: t.color })),
     };
   });

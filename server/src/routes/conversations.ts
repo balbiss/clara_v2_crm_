@@ -5,7 +5,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'dri
 import { db } from '../db/client.js';
 import { conversations, contacts, inboxes, messages, scheduledMessages, conversationTags, tags, accounts, users } from '../db/schema.js';
 import { requireAuth, pode, escopo, visibleContactsWhere, type User } from '../middleware/auth.js';
-import { visibleConversationsWhere, findVisibleConversation, formatConversations, formatConversation, conversationTagsOf, findOrCreateTag, addConversationTag, convStatusValue, assignedInboxes, inboxBadge, sendableInboxIds, canSendThrough, isGroupSql, caixaWhere, type Conversation } from '../lib/conversations.js';
+import { visibleConversationsWhere, findVisibleConversation, formatConversations, formatConversation, conversationTagsOf, findOrCreateTag, addConversationTag, convStatusValue, assignedInboxes, inboxBadge, sendableInboxIds, canSendThrough, isGroupSql, caixaWhere, podeMandarNaConversa, ehGrupoWhatsapp, type Conversation } from '../lib/conversations.js';
 import { responsavelAoChamar, assumirConversaAoChamar } from '../lib/responsavel.js';
 import { createContact, searchByNameOrPhoneWhere, channelIdentifier, ACENTOS_DE, ACENTOS_PARA, semAcento, likeEscape, updateContact } from '../lib/contacts.js';
 import { onAgentMessage } from '../lib/pipelines.js';
@@ -206,9 +206,30 @@ conversationsRouter.get('/conversations/:id', async (req, res) => {
   const allowed = await sendableInboxIds(req.user!);
   res.json({
     ...(await formatConversation(conv, req.user!.accountId!)),
-    can_send: canSendThrough(allowed, conv.inboxId),
+    can_send: canSendThrough(allowed, conv.inboxId) || await podeMandarNaConversa(req.user!, conv),
     other_conversations: outras.filter(o => canSendThrough(allowed, o.inboxId)).map(o => ({ conversation_id: o.id, inbox_id: o.inboxId, inbox_name: o.name, inbox_phone: o.phone, inbox_short: inboxBadge({ id: o.inboxId!, name: o.name, color: o.color, shortName: o.shortName }).short, inbox_color: inboxBadge({ id: o.inboxId!, name: o.name, color: o.color, shortName: o.shortName }).color, last_activity_at: o.last })),
   });
+});
+
+// PUT /conversations/:id/grupo_empresa {ativo} — marca/desmarca o grupo do WhatsApp como "da empresa":
+// todas as funcionárias veem e respondem, e ele sai de ••• › Grupos pra lista normal (dona, 24/12).
+// Só quem vê todas as conversas (gerência/diretoria) marca.
+conversationsRouter.put('/conversations/:id/grupo_empresa', async (req, res) => {
+  const u = req.user!;
+  if (escopo(u, 'conversas.ver') !== 'todos') return res.status(403).json({ error: 'forbidden', message: 'Só a gerência/diretoria marca grupo da empresa.' });
+  const conv = await loadVisible(req, res);
+  if (!conv) return;
+  const [c] = await db.select().from(contacts).where(eq(contacts.id, conv.contactId)).limit(1);
+  if (!ehGrupoWhatsapp(c)) return res.status(422).json({ error: 'nao_e_grupo', message: 'Essa conversa não é de um grupo do WhatsApp.' });
+  const ativo = req.body.ativo === true || req.body.ativo === 'true';
+  const attrs = { ...((c.customAttributes as Record<string, unknown> | null) ?? {}) };
+  if (ativo) attrs.grupo_empresa = 'true'; else delete attrs.grupo_empresa;
+  await db.update(contacts).set({ customAttributes: attrs, updatedAt: new Date() }).where(eq(contacts.id, c.id));
+  // grupo da empresa fica na lista principal: se estava arquivado, volta
+  if (ativo && conv.archivedAt) await db.update(conversations).set({ archivedAt: null }).where(eq(conversations.id, conv.id));
+  // as outras telas recarregam a lista (o grupo entra/sai da lista delas)
+  broadcastConversations(u.accountId!, { event: 'conversation_updated', conversation: { id: conv.id, is_group: !ativo, grupo_empresa: ativo, archived: false } });
+  res.json({ id: conv.id, grupo_empresa: ativo, is_group: !ativo });
 });
 
 conversationsRouter.post('/conversations/:id/mark_as_read', async (req, res) => {
@@ -401,7 +422,7 @@ conversationsRouter.post('/conversations/:conversation_id/messages', upload.sing
   const conv = await loadVisible(req, res, 'conversation_id');
   if (!conv) return;
   const isPrivate = String(req.body.is_private) === 'true';
-  if (!isPrivate && !canSendThrough(await sendableInboxIds(u), conv.inboxId)) return res.status(403).json(SEM_ACESSO_CAIXA);
+  if (!isPrivate && !await podeMandarNaConversa(u, conv)) return res.status(403).json(SEM_ACESSO_CAIXA);
 
   // anexo: upload novo ou cópia do anexo de uma mensagem encaminhada (cópia, não o mesmo blob)
   let file: { data: Buffer; filename: string; contentType: string } | null = null;
@@ -500,7 +521,7 @@ conversationsRouter.get('/conversations/:conversation_id/scheduled_messages', as
 conversationsRouter.post('/conversations/:conversation_id/scheduled_messages', upload.single('attachment'), async (req, res) => {
   const conv = await loadVisible(req, res, 'conversation_id');
   if (!conv) return;
-  if (!canSendThrough(await sendableInboxIds(req.user!), conv.inboxId)) return res.status(403).json(SEM_ACESSO_CAIXA);
+  if (!await podeMandarNaConversa(req.user!, conv)) return res.status(403).json(SEM_ACESSO_CAIXA);
   const sendAt = req.body.send_at ? new Date(String(req.body.send_at)) : null;
   if (!sendAt || isNaN(sendAt.getTime())) return res.status(422).json({ errors: ['Send at inválido'] });
   const [m] = await db.insert(scheduledMessages).values({ conversationId: conv.id, text: req.body.text ?? null, sendAt, status: 'pending' }).returning();

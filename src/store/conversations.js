@@ -256,6 +256,24 @@ export const conversationsStore = proxy({
     return this.view === 'grupos' ? !!isGroup : !isGroup
   },
 
+  /** Grupo da empresa (dona, 24/12): todas veem/respondem e ele vai pra lista normal (sai de ••• › Grupos). */
+  async setGrupoEmpresa(conversationId, ativo) {
+    await api.put(`/conversations/${conversationId}/grupo_empresa`, { ativo })
+    const idx = this.conversations.findIndex(c => c.id === conversationId)
+    if (idx === -1) return
+    const conv = this.conversations[idx]
+    conv.grupo_empresa = ativo
+    conv.is_group = !ativo
+    if (ativo) conv.archived = false
+    if (this.belongsToView(conv.is_group, conv.archived)) return
+    this.conversations.splice(idx, 1)
+    if (this.activeConversationId === conversationId) {
+      const lista = this.sidebarFilteredConversations
+      this.activeConversationId = lista[Math.min(idx, lista.length - 1)]?.id || null
+      if (this.activeConversationId) this.loadFullConversation(this.activeConversationId)
+    }
+  },
+
   /** Arquivar / desarquivar: some desta lista e vai pra outra. */
   async setArchived(conversationId, archived) {
     await api.put(`/conversations/${conversationId}`, { conversation: { archived } })

@@ -90,7 +90,7 @@ Clique em **Conversas abertas**, em cima da lista, para trocar o que aparece:
 - **Sem resposta:** conversas em que a última mensagem foi da cliente.
 - **Minhas / Não atribuídas:** filtra pelo responsável.
 - **Grupos:** os grupos de WhatsApp ficam separados da lista principal (ex.: grupos de aquecimento do chip).
-- **Grupo da empresa:** a gerência/diretoria abre o grupo e clica no botão **Grupo da empresa** (barra de cima da conversa, ao lado de Arquivar). A partir daí o grupo aparece na **lista normal** de conversas para **todas as funcionárias**, de qualquer número, e todas podem responder nele. Clicar de novo desmarca e ele volta para ••• › Grupos.
+- **Grupo da empresa:** a gerência/diretoria abre o grupo e clica no botão **Grupo da empresa** (barra de cima da conversa, ao lado de Arquivar). A partir daí o grupo aparece na **lista normal** de conversas para **todas as funcionárias**, de qualquer número, e todas podem responder nele. Os grupos da empresa ficam **sempre no topo** da lista, com um ícone de prédio ao lado do nome. Clicar de novo desmarca e ele volta para ••• › Grupos.
 - **Arquivadas:** conversas que alguém arquivou.
 - **Nova conversa:** começa a falar com um número. Se você está dentro de uma caixa (ex.: Prospecção Thays), a conversa sai **por essa caixa**, sem perguntar. Na visão de todas as caixas, se você atende mais de um número, o CRM pergunta por qual quer falar.
 

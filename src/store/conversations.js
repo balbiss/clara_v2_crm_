@@ -135,6 +135,8 @@ export const conversationsStore = proxy({
     const sortValue = (c) => new Date(c.last_activity_iso || c.timestamp).getTime() || 0
     if (state.sortBy === 'oldest') filtered = [...filtered].sort((a, b) => sortValue(a) - sortValue(b))
     else filtered = [...filtered].sort((a, b) => sortValue(b) - sortValue(a))
+    // grupos da empresa sempre no topo (dona, 24/12); entre eles, a ordem escolhida acima
+    filtered.sort((a, b) => (b.grupo_empresa ? 1 : 0) - (a.grupo_empresa ? 1 : 0))
     return filtered
   },
 

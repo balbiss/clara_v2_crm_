@@ -5,7 +5,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'dri
 import { db } from '../db/client.js';
 import { conversations, contacts, inboxes, messages, scheduledMessages, conversationTags, tags, accounts, users } from '../db/schema.js';
 import { requireAuth, pode, escopo, visibleContactsWhere, type User } from '../middleware/auth.js';
-import { visibleConversationsWhere, findVisibleConversation, formatConversations, formatConversation, conversationTagsOf, findOrCreateTag, addConversationTag, convStatusValue, assignedInboxes, inboxBadge, sendableInboxIds, canSendThrough, isGroupSql, caixaWhere, podeMandarNaConversa, ehGrupoWhatsapp, type Conversation } from '../lib/conversations.js';
+import { visibleConversationsWhere, findVisibleConversation, formatConversations, formatConversation, conversationTagsOf, findOrCreateTag, addConversationTag, convStatusValue, assignedInboxes, inboxBadge, sendableInboxIds, canSendThrough, isGroupSql, caixaWhere, podeMandarNaConversa, ehGrupoWhatsapp, grupoEmpresaSql, type Conversation } from '../lib/conversations.js';
 import { responsavelAoChamar, assumirConversaAoChamar } from '../lib/responsavel.js';
 import { createContact, searchByNameOrPhoneWhere, channelIdentifier, ACENTOS_DE, ACENTOS_PARA, semAcento, likeEscape, updateContact } from '../lib/contacts.js';
 import { onAgentMessage } from '../lib/pipelines.js';
@@ -54,7 +54,8 @@ conversationsRouter.get('/conversations', async (req, res) => {
   const rows = await db.select({ c: conversations }).from(conversations)
     .leftJoin(contacts, eq(contacts.id, conversations.contactId))
     .where(and(await visibleConversationsWhere(req.user!), await caixaWhere(req.user!, Number(req.query.inbox_id) || null), viewWhere(String(req.query.view ?? ''))))
-    .orderBy(sql`${conversations.lastActivityAt} DESC NULLS LAST`, desc(conversations.id))
+    // grupos da empresa primeiro: mesmo parados há semanas entram na 1ª página e ficam no topo (dona, 24/12)
+    .orderBy(desc(grupoEmpresaSql), sql`${conversations.lastActivityAt} DESC NULLS LAST`, desc(conversations.id))
     .offset((page - 1) * limit).limit(limit);
   res.json(await formatConversations(rows.map(r => r.c), req.user!.accountId!, { fullMessages: false }));
 });

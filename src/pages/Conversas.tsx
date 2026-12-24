@@ -1147,6 +1147,7 @@ export default function Conversas() {
                       <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <b title={c.contact.name} style={{ flex: '0 1 auto', minWidth: 0, fontSize: 15, color: fg, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.contact.name}</b>
+                          {c.grupo_empresa && <span title="Grupo da empresa (fixo no topo)" style={{ flex: 'none', display: 'flex' }}><Building2 size={13} color={on ? '#fff' : '#8e2a46'} /></span>}
                           <span style={{ flex: 1 }} />
                           <span style={{ fontSize: 13, color: on ? '#fff' : K.muted, whiteSpace: 'nowrap' }}>{listTime(c.last_activity_iso)}</span>
                         </span>
